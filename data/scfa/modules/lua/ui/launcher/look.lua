@@ -41,9 +41,9 @@ function Default()
     return Platform() == 'android' and 'modern' or 'metal'
 end
 
---- Whether the player may choose the look: not in the Android app, whose menus, lobby and options are always Modern.
+--- Whether the player may choose the look (Auto, Metal, Modern) in the options.
 function Choosable()
-    return Platform() ~= 'android'
+    return true
 end
 
 --- 'metal' or 'modern'.
