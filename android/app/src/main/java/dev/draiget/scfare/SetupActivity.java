@@ -121,6 +121,7 @@ public class SetupActivity extends Activity {
     private boolean closeSteamWhenDone;
     private boolean verifyingActive;
     private boolean hasCamera;
+    private boolean metalLook;
     private String appliedLocales;
     private boolean recreatingForLocale;
     private boolean busy;
@@ -224,7 +225,8 @@ public class SetupActivity extends Activity {
      * {@code Game.prefs}.
      */
     private void applyLauncherLook() {
-        if (!LauncherLook.isMetal(this)) {
+        metalLook = LauncherLook.isMetal(this);
+        if (!metalLook) {
             return;
         }
         View decor = getWindow().getDecorView();
@@ -251,7 +253,7 @@ public class SetupActivity extends Activity {
     }
 
     private void applyDialogLook(Dialog dialog) {
-        if (dialog != null && dialog.getWindow() != null && LauncherLook.isMetal(this)) {
+        if (dialog != null && dialog.getWindow() != null && metalLook) {
             View decor = dialog.getWindow().getDecorView();
             MetalFrameDrawable.applyTree(this, decor);
             View content = dialog.findViewById(android.R.id.content);
@@ -557,7 +559,11 @@ public class SetupActivity extends Activity {
                 LinearLayout item = new LinearLayout(this);
                 item.setOrientation(LinearLayout.HORIZONTAL);
                 item.setGravity(android.view.Gravity.CENTER_VERTICAL);
-                item.setBackgroundResource(R.drawable.pc_item);
+                if (metalLook) {
+                    item.setBackground(MetalFrameDrawable.pcItem(this));
+                } else {
+                    item.setBackgroundResource(R.drawable.pc_item);
+                }
                 item.setPadding(dp(12), dp(8), dp(12), dp(8));
                 item.setClickable(true);
                 item.setFocusable(true);
@@ -1360,7 +1366,11 @@ public class SetupActivity extends Activity {
             String where = pc.host + ":" + pc.port;
             LinearLayout row = new LinearLayout(this);
             row.setOrientation(LinearLayout.VERTICAL);
-            row.setBackgroundResource(R.drawable.pc_item);
+            if (metalLook) {
+                row.setBackground(MetalFrameDrawable.pcItem(this));
+            } else {
+                row.setBackgroundResource(R.drawable.pc_item);
+            }
             row.setPadding(dp(12), dp(8), dp(12), dp(8));
             row.setClickable(true);
             row.setFocusable(true);
@@ -2196,7 +2206,13 @@ public class SetupActivity extends Activity {
         int top = button.getPaddingTop();
         int end = button.getPaddingEnd();
         int bottom = button.getPaddingBottom();
-        button.setBackgroundResource(primary ? R.drawable.button_primary : R.drawable.button);
+        if (metalLook) {
+            button.setBackground(primary
+                ? MetalFrameDrawable.primaryButton(this)
+                : MetalFrameDrawable.secondaryButton(this));
+        } else {
+            button.setBackgroundResource(primary ? R.drawable.button_primary : R.drawable.button);
+        }
         button.setPaddingRelative(start, top, end, bottom);
         button.setAllCaps(primary);
         button.setLetterSpacing(primary ? 0.1f : 0f);
@@ -2208,8 +2224,17 @@ public class SetupActivity extends Activity {
         int top = button.getPaddingTop();
         int end = button.getPaddingEnd();
         int bottom = button.getPaddingBottom();
-        button.setBackgroundResource(primary ? R.drawable.button_primary : R.drawable.button_ghost);
-        button.setTextColor(getColorStateList(primary ? R.color.button_text : R.color.ghost_button_text));
+        if (metalLook) {
+            button.setBackground(primary
+                ? MetalFrameDrawable.primaryButton(this)
+                : MetalFrameDrawable.ghostButton(this));
+            button.setTextColor(primary
+                ? ColorStateList.valueOf(MetalFrameDrawable.TEXT)
+                : getColorStateList(R.color.ghost_button_text));
+        } else {
+            button.setBackgroundResource(primary ? R.drawable.button_primary : R.drawable.button_ghost);
+            button.setTextColor(getColorStateList(primary ? R.color.button_text : R.color.ghost_button_text));
+        }
         button.setPaddingRelative(start, top, end, bottom);
         button.setAllCaps(primary);
         button.setLetterSpacing(primary ? 0.1f : 0f);
