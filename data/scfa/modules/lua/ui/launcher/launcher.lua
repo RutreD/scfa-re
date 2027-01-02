@@ -3379,9 +3379,13 @@ local function GameFilesDownloading(launcher)
 end
 
 function Launcher:EnsureMenuMovie()
+    local bgMovie = Prefs.GetOption('mainmenu_bgmovie')
+    if not bgMovie and Look.Platform() == 'android' then
+        bgMovie = true
+    end
     if self.movie or self.hosted or self.battle or (Battle.BuildingOverLoad and Battle.BuildingOverLoad()) or
         not self.root or not Movie or not rawget(_G, 'DiskGetFileInfo') or IsDestroyed(self.root) or
-        HasCommandLineArg('/nomovie') or not Prefs.GetOption('mainmenu_bgmovie') or
+        HasCommandLineArg('/nomovie') or not bgMovie or
         not DiskGetFileInfo('/movies/main_menu.sfd') then
         return
     end

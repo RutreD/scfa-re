@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Metal look top bar chip button. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_enabled="true" android:state_pressed="true">
+        <shape>
+            <solid android:color="#298ED3DE" />
+            <stroke android:width="1dp" android:color="#9E6A98A2" />
+        </shape>
+    </item>
+    <item>
+        <shape>
+            <solid android:color="#B304080A" />
+            <stroke android:width="1dp" android:color="#526A98A2" />
+        </shape>
+    </item>
+</selector>

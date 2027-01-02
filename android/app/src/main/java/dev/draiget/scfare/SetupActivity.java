@@ -163,6 +163,7 @@ public class SetupActivity extends Activity {
         }
         stayOnPage = true;
         setContentView(R.layout.setup);
+        applyLauncherLook();
         appliedLocales = getResources().getConfiguration().getLocales().toLanguageTags();
         clearOfSystemBars();
         Button pcChoose = findViewById(R.id.pc_choose);
@@ -215,6 +216,78 @@ public class SetupActivity extends Activity {
         offerLink(getIntent());
         if (PcShare.Unfinished.get(this) != null && GameFiles.storageAccessible(this)) {
             askComputer(); // whether to go on with it
+        }
+    }
+
+    /**
+     * Styles the setup screen in the Metal look when {@code scfa_launcher_look} is {@code metal} in {@code Game.prefs}.
+     */
+    private void applyLauncherLook() {
+        if (!LauncherLook.isMetal(this)) {
+            return;
+        }
+        int page = 0xFF030608;
+        int rail = 0xE004080A;
+        int line = 0x526A98A2;
+        int accent = 0xFF8ED3DE;
+        int text = 0xFFE9F1F3;
+        getWindow().getDecorView().setBackgroundColor(page);
+        View pageView = findViewById(R.id.page);
+        if (pageView != null) {
+            pageView.setBackgroundColor(page);
+        }
+        View bar = findViewById(R.id.bar);
+        if (bar != null) {
+            bar.setBackgroundColor(rail);
+        }
+        View barDivider = findViewById(R.id.bar_divider);
+        if (barDivider != null) {
+            barDivider.setBackgroundColor(line);
+        }
+        View panel = findViewById(R.id.panel);
+        if (panel != null) {
+            panel.setBackgroundResource(R.drawable.metal_panel);
+        }
+        int[] chipButtons = {R.id.lang_toggle};
+        for (int id : chipButtons) {
+            View v = findViewById(id);
+            if (v != null) {
+                v.setBackgroundResource(R.drawable.metal_button_chip);
+            }
+        }
+        int[] secondaryButtons = {
+            R.id.pc_choose, R.id.pc_scan_qr, R.id.steam_download, R.id.verify_files,
+            R.id.storage_change, R.id.faf_download, R.id.cancel_transfer
+        };
+        for (int id : secondaryButtons) {
+            View v = findViewById(id);
+            if (v != null) {
+                v.setBackgroundResource(R.drawable.metal_button);
+            }
+        }
+        View play = findViewById(R.id.play);
+        if (play != null) {
+            play.setBackgroundResource(R.drawable.metal_button_primary);
+        }
+        View steamChip = findViewById(R.id.steam_account_chip);
+        if (steamChip != null) {
+            steamChip.setBackgroundResource(R.drawable.metal_status_chip);
+        }
+        int[] fileRows = {R.id.fa_file_row, R.id.faf_file_row};
+        for (int id : fileRows) {
+            View v = findViewById(id);
+            if (v != null) {
+                v.setBackgroundResource(R.drawable.metal_file_row);
+            }
+        }
+        int[] headings = {R.id.engine_label, R.id.pc_heading, R.id.steam_heading, R.id.files_heading};
+        for (int id : headings) {
+            if (findViewById(id) instanceof TextView tv) {
+                tv.setTextColor(accent);
+            }
+        }
+        if (findViewById(R.id.play) instanceof TextView playText) {
+            playText.setTextColor(text);
         }
     }
 
