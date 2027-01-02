@@ -16,4 +16,6 @@
     <color name="subtle">#FF6B8392</color>
     <color name="good">#FF62D08A</color>
     <color name="bad">#FFEF6A6A</color>
+    <color name="metal_glow">#FF8ED3DE</color>
+    <color name="metal_core">#FFF2FDFF</color>
 </resources>
