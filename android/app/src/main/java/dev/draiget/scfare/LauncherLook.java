@@ -1,6 +1,7 @@
 package dev.draiget.scfare;
 
 import android.content.Context;
+import android.util.Log;
 
 import java.io.File;
 import java.io.IOException;
@@ -12,13 +13,16 @@ import java.util.regex.Pattern;
 
 /**
  * Reads the launcher look ({@code scfa_launcher_look}) saved by the game in {@code Game.prefs}, so the native setup
- * page matches the player's choice when set to {@code metal} (defaulting to Modern on Android, like {@code look.lua}).
+ * and sign-in pages match the player's choice when set to {@code metal} (defaulting to Modern on Android).
+ * On Android {@code ClientMainPosix.cpp} points {@code XDG_DATA_HOME} to {@code context.getFilesDir()}.
  */
 final class LauncherLook {
-    private static final String PREFS_REL_PATH =
-        ".local/share/Gas Powered Games/Supreme Commander Forged Alliance/Game.prefs";
+    private static final String TAG = "scfa";
+    private static final String PREFS_SUBPATH =
+        "Gas Powered Games/Supreme Commander Forged Alliance/Game.prefs";
     private static final Pattern LOOK_LINE =
-        Pattern.compile("\\bscfa_launcher_look\\s*=\\s*['\"]([^'\"]+)['\"]", Pattern.CASE_INSENSITIVE);
+        Pattern.compile("(?:\\['scfa_launcher_look'\\]|\\[\"scfa_launcher_look\"\\]|\\bscfa_launcher_look)\\s*=\\s*['\"]([^'\"]+)['\"]",
+            Pattern.CASE_INSENSITIVE);
 
     private LauncherLook() {}
 
@@ -26,18 +30,32 @@ final class LauncherLook {
         if (context == null) {
             return false;
         }
-        File home = GameFiles.home(context);
-        if (home == null) {
+        File internal = new File(context.getFilesDir(), PREFS_SUBPATH);
+        if (readIsMetal(internal)) {
+            return true;
+        }
+        if (internal.isFile()) {
             return false;
         }
-        File prefs = new File(home, PREFS_REL_PATH);
+        File home = GameFiles.home(context);
+        if (home != null) {
+            File fallback = new File(home, ".local/share/" + PREFS_SUBPATH);
+            return readIsMetal(fallback);
+        }
+        return false;
+    }
+
+    private static boolean readIsMetal(File prefs) {
         if (!prefs.isFile() || prefs.length() > 8L * 1024L * 1024L) {
             return false;
         }
         try {
             String text = Files.readString(prefs.toPath(), StandardCharsets.UTF_8);
-            return "metal".equals(parseLook(text));
-        } catch (IOException | SecurityException ignored) {
+            String look = parseLook(text);
+            Log.i(TAG, "LauncherLook: " + look + " from " + prefs.getPath());
+            return "metal".equals(look);
+        } catch (IOException | SecurityException e) {
+            Log.w(TAG, "LauncherLook: could not read " + prefs.getPath(), e);
             return false;
         }
     }

@@ -220,40 +220,33 @@ public class SetupActivity extends Activity {
     }
 
     /**
-     * Styles the setup screen in the Metal look when {@code scfa_launcher_look} is {@code metal} in {@code Game.prefs}.
+     * Styles the setup screen in the chamfered Metal look when {@code scfa_launcher_look} is {@code metal} in
+     * {@code Game.prefs}.
      */
     private void applyLauncherLook() {
         if (!LauncherLook.isMetal(this)) {
             return;
         }
-        int page = 0xFF030608;
-        int rail = 0xE004080A;
-        int line = 0x526A98A2;
-        int accent = 0xFF8ED3DE;
-        int text = 0xFFE9F1F3;
-        getWindow().getDecorView().setBackgroundColor(page);
+        getWindow().getDecorView().setBackgroundColor(MetalFrameDrawable.PAGE);
         View pageView = findViewById(R.id.page);
         if (pageView != null) {
-            pageView.setBackgroundColor(page);
+            pageView.setBackgroundColor(MetalFrameDrawable.PAGE);
         }
         View bar = findViewById(R.id.bar);
         if (bar != null) {
-            bar.setBackgroundColor(rail);
+            bar.setBackgroundColor(MetalFrameDrawable.RAIL);
         }
         View barDivider = findViewById(R.id.bar_divider);
         if (barDivider != null) {
-            barDivider.setBackgroundColor(line);
+            barDivider.setBackgroundColor(MetalFrameDrawable.LINE);
         }
         View panel = findViewById(R.id.panel);
         if (panel != null) {
-            panel.setBackgroundResource(R.drawable.metal_panel);
+            panel.setBackground(MetalFrameDrawable.panel(this));
         }
-        int[] chipButtons = {R.id.lang_toggle};
-        for (int id : chipButtons) {
-            View v = findViewById(id);
-            if (v != null) {
-                v.setBackgroundResource(R.drawable.metal_button_chip);
-            }
+        View langToggle = findViewById(R.id.lang_toggle);
+        if (langToggle != null) {
+            langToggle.setBackground(MetalFrameDrawable.chip(this));
         }
         int[] secondaryButtons = {
             R.id.pc_choose, R.id.pc_scan_qr, R.id.steam_download, R.id.verify_files,
@@ -262,32 +255,32 @@ public class SetupActivity extends Activity {
         for (int id : secondaryButtons) {
             View v = findViewById(id);
             if (v != null) {
-                v.setBackgroundResource(R.drawable.metal_button);
+                v.setBackground(MetalFrameDrawable.secondaryButton(this));
             }
         }
         View play = findViewById(R.id.play);
         if (play != null) {
-            play.setBackgroundResource(R.drawable.metal_button_primary);
+            play.setBackground(MetalFrameDrawable.primaryButton(this));
         }
         View steamChip = findViewById(R.id.steam_account_chip);
         if (steamChip != null) {
-            steamChip.setBackgroundResource(R.drawable.metal_status_chip);
+            steamChip.setBackground(MetalFrameDrawable.chip(this));
         }
         int[] fileRows = {R.id.fa_file_row, R.id.faf_file_row};
         for (int id : fileRows) {
             View v = findViewById(id);
             if (v != null) {
-                v.setBackgroundResource(R.drawable.metal_file_row);
+                v.setBackground(MetalFrameDrawable.row(this));
             }
         }
         int[] headings = {R.id.engine_label, R.id.pc_heading, R.id.steam_heading, R.id.files_heading};
         for (int id : headings) {
             if (findViewById(id) instanceof TextView tv) {
-                tv.setTextColor(accent);
+                tv.setTextColor(MetalFrameDrawable.GLOW);
             }
         }
         if (findViewById(R.id.play) instanceof TextView playText) {
-            playText.setTextColor(text);
+            playText.setTextColor(MetalFrameDrawable.TEXT);
         }
     }
 
