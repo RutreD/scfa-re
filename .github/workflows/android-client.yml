@@ -206,7 +206,8 @@ jobs:
               extra+=("-PscfaVersion=${FORK_BUILD_TAG}-${GITHUB_SHA:0:7}")
             fi
           fi
-          { mkdir -p ../build/android-arm64-release/red && ./gradlew --no-daemon "${extra[@]}" assembleRelease testReleaseUnitTest || { sleep 60; ./gradlew --no-daemon "${extra[@]}" assembleRelease testReleaseUnitTest; }; } \
+          mkdir -p ../build/android-arm64-release/red
+          { ./gradlew --no-daemon "${extra[@]}" assembleRelease testReleaseUnitTest || { sleep 60; ./gradlew --no-daemon "${extra[@]}" assembleRelease testReleaseUnitTest; }; } \
             |& tee ../build/android-arm64-release/red/app.txt
       # The engine's own files are in the APK (gradle copies whatever the build folder has, so a missing one is silent).
       - name: The APK's engine files
