@@ -381,18 +381,7 @@ public final class SteamSignInActivity extends Activity {
         View backdrop = findViewById(R.id.steam_backdrop);
         View card = findViewById(R.id.steam_card);
         if (LauncherLook.isMetal(this)) {
-            card.setBackground(MetalFrameDrawable.panel(this));
-            View go = findViewById(R.id.steam_go);
-            if (go != null) {
-                go.setBackground(MetalFrameDrawable.primaryButton(this));
-            }
-            for (int id : new int[]{R.id.steam_cancel, R.id.steam_use_qr, R.id.steam_back,
-                R.id.steam_new_code, R.id.steam_copy_link, R.id.steam_confirm_open}) {
-                View v = findViewById(id);
-                if (v != null) {
-                    v.setBackground(MetalFrameDrawable.secondaryButton(this));
-                }
-            }
+            MetalFrameDrawable.applyTree(this, getWindow().getDecorView());
         }
         ViewGroup.LayoutParams cardParams = card.getLayoutParams();
         int shortSide = Math.min(getResources().getDisplayMetrics().widthPixels,

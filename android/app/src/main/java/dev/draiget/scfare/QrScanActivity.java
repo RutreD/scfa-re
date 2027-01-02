@@ -145,6 +145,9 @@ public class QrScanActivity extends Activity {
         super.onCreate(savedInstanceState);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         setContentView(R.layout.activity_qr_scan);
+        if (LauncherLook.isMetal(this)) {
+            MetalFrameDrawable.applyTree(this, getWindow().getDecorView());
+        }
 
         preview = findViewById(R.id.qr_preview);
         hintView = findViewById(R.id.qr_hint);

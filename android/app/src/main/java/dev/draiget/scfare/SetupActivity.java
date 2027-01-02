@@ -227,7 +227,8 @@ public class SetupActivity extends Activity {
         if (!LauncherLook.isMetal(this)) {
             return;
         }
-        getWindow().getDecorView().setBackgroundColor(MetalFrameDrawable.PAGE);
+        View decor = getWindow().getDecorView();
+        decor.setBackgroundColor(MetalFrameDrawable.PAGE);
         View pageView = findViewById(R.id.page);
         if (pageView != null) {
             pageView.setBackgroundColor(MetalFrameDrawable.PAGE);
@@ -240,47 +241,29 @@ public class SetupActivity extends Activity {
         if (barDivider != null) {
             barDivider.setBackgroundColor(MetalFrameDrawable.LINE);
         }
-        View panel = findViewById(R.id.panel);
-        if (panel != null) {
-            panel.setBackground(MetalFrameDrawable.panel(this));
-        }
-        View langToggle = findViewById(R.id.lang_toggle);
-        if (langToggle != null) {
-            langToggle.setBackground(MetalFrameDrawable.chip(this));
-        }
-        int[] secondaryButtons = {
-            R.id.pc_choose, R.id.pc_scan_qr, R.id.steam_download, R.id.verify_files,
-            R.id.storage_change, R.id.faf_download, R.id.cancel_transfer
-        };
-        for (int id : secondaryButtons) {
-            View v = findViewById(id);
-            if (v != null) {
-                v.setBackground(MetalFrameDrawable.secondaryButton(this));
-            }
-        }
-        View play = findViewById(R.id.play);
-        if (play != null) {
-            play.setBackground(MetalFrameDrawable.primaryButton(this));
-        }
-        View steamChip = findViewById(R.id.steam_account_chip);
-        if (steamChip != null) {
-            steamChip.setBackground(MetalFrameDrawable.chip(this));
-        }
-        int[] fileRows = {R.id.fa_file_row, R.id.faf_file_row};
-        for (int id : fileRows) {
-            View v = findViewById(id);
-            if (v != null) {
-                v.setBackground(MetalFrameDrawable.row(this));
-            }
-        }
+        MetalFrameDrawable.applyTree(this, decor);
         int[] headings = {R.id.engine_label, R.id.pc_heading, R.id.steam_heading, R.id.files_heading};
         for (int id : headings) {
             if (findViewById(id) instanceof TextView tv) {
                 tv.setTextColor(MetalFrameDrawable.GLOW);
             }
         }
-        if (findViewById(R.id.play) instanceof TextView playText) {
-            playText.setTextColor(MetalFrameDrawable.TEXT);
+    }
+
+    private void applyDialogLook(Dialog dialog) {
+        if (dialog != null && dialog.getWindow() != null && LauncherLook.isMetal(this)) {
+            View decor = dialog.getWindow().getDecorView();
+            MetalFrameDrawable.applyTree(this, decor);
+            View content = dialog.findViewById(android.R.id.content);
+            if (content instanceof ViewGroup group && group.getChildCount() > 0) {
+                View card = group.getChildAt(0);
+                int pl = card.getPaddingLeft();
+                int pt = card.getPaddingTop();
+                int pr = card.getPaddingRight();
+                int pb = card.getPaddingBottom();
+                card.setBackground(MetalFrameDrawable.panel(this));
+                card.setPadding(pl, pt, pr, pb);
+            }
         }
     }
 
@@ -536,6 +519,7 @@ public class SetupActivity extends Activity {
     private void showLanguageDialog() {
         Dialog dialog = new Dialog(this, R.style.Setup_Dialog);
         dialog.setContentView(R.layout.dialog_language);
+        applyDialogLook(dialog);
         Window window = dialog.getWindow();
         if (window != null) {
             int width = Math.min(getResources().getDisplayMetrics().widthPixels - dp(24), dp(520));
@@ -609,12 +593,14 @@ public class SetupActivity extends Activity {
             list.addView(row);
         }
         dialog.findViewById(R.id.lang_dialog_cancel).setOnClickListener(view -> dialog.dismiss());
+        applyDialogLook(dialog);
         dialog.show();
     }
 
     private void showStorageDialog() {
         Dialog dialog = new Dialog(this, R.style.Setup_Dialog);
         dialog.setContentView(R.layout.dialog_storage);
+        applyDialogLook(dialog);
         Window window = dialog.getWindow();
         if (window != null) {
             int width = Math.min(getResources().getDisplayMetrics().widthPixels - dp(24), dp(540));
@@ -676,6 +662,7 @@ public class SetupActivity extends Activity {
                                         Runnable onSkip) {
         Dialog dialog = new Dialog(this, R.style.Setup_Dialog);
         dialog.setContentView(R.layout.dialog_storage_folder);
+        applyDialogLook(dialog);
         Window window = dialog.getWindow();
         if (window != null) {
             int maxWidth = secondaryLabel != null ? dp(660) : dp(580);
@@ -1174,6 +1161,7 @@ public class SetupActivity extends Activity {
     private void showComputers(boolean forVerify) {
         Dialog dialog = new Dialog(this, R.style.Setup_Dialog);
         dialog.setContentView(R.layout.dialog_computer);
+        applyDialogLook(dialog);
         Window window = dialog.getWindow();
         if (window != null) {
             int width = Math.min(getResources().getDisplayMetrics().widthPixels - dp(24), dp(740));
